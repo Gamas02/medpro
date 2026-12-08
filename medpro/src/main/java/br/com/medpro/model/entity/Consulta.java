@@ -46,6 +46,16 @@ public class Consulta {
     @Column(name = "motivo_cancelamento")
     private MotivoCancelamento motivoCancelamento;
 
+    public Consulta(Medico medico, Paciente paciente, LocalDateTime data) {
+        this.medico = medico;
+        this.paciente = paciente;
+        this.data = data;
+    }
+
+    public boolean isCancelada() {
+        return motivoCancelamento != null;
+    }
+
     public void cancelar(MotivoCancelamento motivo) {
         this.motivoCancelamento = motivo;
     }

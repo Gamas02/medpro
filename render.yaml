@@ -1,0 +1,46 @@
+# Blueprint do Render: cria o banco PostgreSQL e a API juntos.
+# No Render: New -> Blueprint -> escolha este repositorio.
+databases:
+  - name: medpro-db
+    databaseName: medpro_api
+    plan: free
+    region: oregon
+
+services:
+  - type: web
+    name: medpro-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./medpro/Dockerfile
+    dockerContext: ./medpro
+    envVars:
+      # Dados do banco, preenchidos automaticamente pelo Render
+      - key: DB_HOST
+        fromDatabase:
+          name: medpro-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: medpro-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: medpro-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: medpro-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: medpro-db
+          property: password
+      # Segredo do JWT gerado pelo Render
+      - key: JWT_SECRET
+        generateValue: true
+      # Usuario inicial da API
+      - key: ADMIN_LOGIN
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false # o Render pede o valor na criacao do Blueprint
