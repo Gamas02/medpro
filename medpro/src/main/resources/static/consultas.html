@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Consultas - MedPro</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+<div class="container mt-4">
+    <div class="alert alert-danger d-none" id="erro" style="white-space: pre-line"></div>
+    <div class="alert alert-success d-none" id="sucesso"></div>
+
+    <div id="listagem">
+        <h1>Consultas</h1>
+        <button class="btn btn-primary mb-3" onclick="abrir('agendamento')">Agendar Consulta</button>
+        <table class="table table-bordered table-striped">
+            <thead>
+            <tr><th>Data</th><th>Médico</th><th>Paciente</th><th>Situação</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="linhas"></tbody>
+        </table>
+        <div id="paginacao"></div>
+    </div>
+
+    <div id="agendamento" class="d-none">
+        <h2>Agendar Consulta</h2>
+        <p class="text-muted">Funcionamento: segunda a sábado, das 07h às 19h. Antecedência mínima de 30 minutos.</p>
+        <form id="formAgendar">
+            <div class="mb-3">
+                <label for="idPaciente" class="form-label">Paciente</label>
+                <select class="form-select" id="idPaciente" required></select>
+            </div>
+            <div class="mb-3">
+                <label for="idMedico" class="form-label">Médico</label>
+                <select class="form-select" id="idMedico"></select>
+            </div>
+            <div class="mb-3">
+                <label for="data" class="form-label">Data e hora</label>
+                <input type="datetime-local" class="form-control" id="data" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Agendar</button>
+            <button type="button" class="btn btn-secondary" onclick="abrir('listagem')">Cancelar</button>
+        </form>
+    </div>
+
+    <div id="cancelamento" class="d-none">
+        <h1>Cancelar Consulta</h1>
+        <div class="alert alert-danger">
+            Tem certeza que deseja cancelar a consulta de <strong id="cancPaciente"></strong>
+            com <strong id="cancMedico"></strong> em <strong id="cancData"></strong>?
+        </div>
+        <p class="text-muted">O cancelamento exige antecedência mínima de 24 horas.</p>
+        <form id="formCancelar">
+            <div class="mb-3">
+                <label for="motivo" class="form-label">Motivo</label>
+                <select class="form-select" id="motivo" required>
+                    <option value="PACIENTE_DESISTIU">Paciente desistiu</option>
+                    <option value="MEDICO_CANCELOU">Médico cancelou</option>
+                    <option value="OUTROS">Outros</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-danger">Confirmar Cancelamento</button>
+            <button type="button" class="btn btn-secondary" onclick="abrir('listagem')">Voltar</button>
+        </form>
+    </div>
+</div>
+<script src="/js/bootstrap.bundle.min.js"></script>
+<script src="/js/app.js"></script>
+<script>
+    exigirLogin();
+    menu('Consultas');
+    const MOTIVOS = { PACIENTE_DESISTIU: 'Paciente desistiu', MEDICO_CANCELOU: 'Médico cancelou', OUTROS: 'Outros' };
+    let lista = [];
+    let paginaAtual = 0;
+    let idCancelamento = null;
+
+    const dataBr = iso => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+    function abrir(secao) {
+        ['listagem', 'agendamento', 'cancelamento'].forEach(s =>
+            document.getElementById(s).classList.toggle('d-none', s !== secao));
+        if (secao === 'agendamento') carregarOpcoes();
+    }
+
+    async function carregar(pagina = 0) {
+        try {
+            const dados = await api('GET', `/consultas?page=${pagina}&sort=data,desc`);
+            paginaAtual = dados.number;
+            lista = dados.content;
+            document.getElementById('linhas').innerHTML = lista.map(c => `
+<tr>
+    <td>${dataBr(c.data)}</td><td>${esc(c.nomeMedico)}</td><td>${esc(c.nomePaciente)}</td>
+    <td>${c.cancelada
+        ? `<span class="badge bg-danger">Cancelada</span> ${MOTIVOS[c.motivoCancelamento] ?? ''}`
+        : '<span class="badge bg-success">Agendada</span>'}</td>
+    <td>${c.cancelada ? '' : `<button class="btn btn-sm btn-danger" onclick="abrirCancelamento(${c.id})">Cancelar</button>`}</td>
+</tr>`).join('') || '<tr><td colspan="5">Nenhuma consulta.</td></tr>';
+            paginacao(dados, carregar);
+        } catch (e) { mostrarErro(e); }
+    }
+
+    // shortcut: carrega só os 200 primeiros médicos/pacientes ativos; trocar por busca se a base crescer.
+    async function carregarOpcoes() {
+        try {
+            const [medicos, pacientes] = await Promise.all([
+                api('GET', '/medicos?size=200'), api('GET', '/pacientes?size=200')]);
+            const opcoes = itens => itens.map(i => `<option value="${i.id}">${esc(i.nome)}</option>`).join('');
+            document.getElementById('idPaciente').innerHTML = opcoes(pacientes.content);
+            document.getElementById('idMedico').innerHTML =
+                '<option value="">Qualquer médico disponível</option>' +
+                medicos.content.map(m => `<option value="${m.id}">${esc(m.nome)} - ${esc(m.especialidade)}</option>`).join('');
+        } catch (e) { mostrarErro(e); }
+    }
+
+    document.getElementById('formAgendar').onsubmit = async e => {
+        e.preventDefault();
+        try {
+            const c = await api('POST', '/consultas', {
+                idPaciente: Number(idPaciente.value),
+                idMedico: idMedico.value ? Number(idMedico.value) : null,
+                data: data.value
+            });
+            mostrarErro();
+            mostrarSucesso(`Consulta agendada com ${c.nomeMedico} em ${dataBr(c.data)}.`);
+            e.target.reset();
+            abrir('listagem');
+            carregar(0);
+        } catch (e) { mostrarErro(e); }
+    };
+
+    function abrirCancelamento(id) {
+        mostrarErro(); mostrarSucesso();
+        const c = lista.find(c => c.id === id);
+        idCancelamento = id;
+        cancPaciente.textContent = c.nomePaciente;
+        cancMedico.textContent = c.nomeMedico;
+        cancData.textContent = dataBr(c.data);
+        abrir('cancelamento');
+    }
+
+    document.getElementById('formCancelar').onsubmit = async e => {
+        e.preventDefault();
+        try {
+            await api('DELETE', '/consultas', { idConsulta: idCancelamento, motivo: motivo.value });
+            mostrarErro();
+            mostrarSucesso('Consulta cancelada.');
+            abrir('listagem');
+            carregar(paginaAtual);
+        } catch (e) { mostrarErro(e); }
+    };
+
+    carregar();
+</script>
+</body>
+</html>

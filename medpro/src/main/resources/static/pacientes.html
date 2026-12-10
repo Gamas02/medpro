@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pacientes - MedPro</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+<div class="container mt-4">
+    <div class="alert alert-danger d-none" id="erro" style="white-space: pre-line"></div>
+    <div class="alert alert-success d-none" id="sucesso"></div>
+
+    <div id="listagem">
+        <h1>Pacientes</h1>
+        <button class="btn btn-primary mb-3" onclick="abrirForm()">Novo Paciente</button>
+        <table class="table table-bordered table-striped">
+            <thead>
+            <tr><th>Nome</th><th>E-mail</th><th>CPF</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="linhas"></tbody>
+        </table>
+        <div id="paginacao"></div>
+    </div>
+
+    <div id="cadastro" class="d-none">
+        <h2 id="titulo"></h2>
+        <form id="form">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="nome" class="form-label">Nome completo</label>
+                    <input type="text" class="form-control" id="nome" name="nome" required>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="email" class="form-label">E-mail</label>
+                    <input type="email" class="form-control" id="email" name="email" required>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="telefone" class="form-label">Telefone (DDD + número)</label>
+                    <input type="text" class="form-control" id="telefone" name="telefone" required>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="cpf" class="form-label">CPF (só números)</label>
+                    <input type="text" class="form-control" id="cpf" name="cpf" required pattern="\d{11}">
+                </div>
+            </div>
+            <div id="endereco"></div>
+            <p class="text-muted" id="avisoEdicao">E-mail e CPF não podem ser alterados.</p>
+            <button type="submit" class="btn btn-primary">Salvar</button>
+            <button type="button" class="btn btn-secondary" onclick="fecharForm()">Cancelar</button>
+        </form>
+    </div>
+</div>
+<script src="/js/bootstrap.bundle.min.js"></script>
+<script src="/js/app.js"></script>
+<script>
+    exigirLogin();
+    menu('Pacientes');
+    const form = document.getElementById('form');
+    desenharEndereco(document.getElementById('endereco'));
+    let idEdicao = null;
+    let paginaAtual = 0;
+    let lista = [];
+
+    async function carregar(pagina = 0) {
+        try {
+            const dados = await api('GET', `/pacientes?page=${pagina}`);
+            paginaAtual = dados.number;
+            lista = dados.content;
+            document.getElementById('linhas').innerHTML = dados.content.map(m => `
+<tr>
+    <td>${esc(m.nome)}</td><td>${esc(m.email)}</td><td>${esc(m.cpf)}</td>
+    <td>
+        <button class="btn btn-sm btn-warning" onclick="abrirForm(${m.id})">Editar</button>
+        <button class="btn btn-sm btn-danger" onclick="excluir(${m.id})">Excluir</button>
+    </td>
+</tr>`).join('') || '<tr><td colspan="4">Nenhum paciente cadastrado.</td></tr>';
+            paginacao(dados, carregar);
+        } catch (e) { mostrarErro(e); }
+    }
+
+    async function abrirForm(id = null) {
+        mostrarErro(); mostrarSucesso();
+        form.reset();
+        idEdicao = id;
+        ['email', 'cpf'].forEach(c => form.elements[c].disabled = id !== null);
+        document.getElementById('avisoEdicao').classList.toggle('d-none', id === null);
+        document.getElementById('titulo').textContent = id ? 'Editar Paciente' : 'Novo Paciente';
+        if (id) {
+            try {
+                const m = await api('GET', `/pacientes/${id}`);
+                ['nome', 'email', 'telefone', 'cpf'].forEach(c => form.elements[c].value = m[c]);
+                preencherEndereco(form, m.endereco);
+            } catch (e) { return mostrarErro(e); }
+        }
+        document.getElementById('listagem').classList.add('d-none');
+        document.getElementById('cadastro').classList.remove('d-none');
+    }
+
+    function fecharForm() {
+        document.getElementById('cadastro').classList.add('d-none');
+        document.getElementById('listagem').classList.remove('d-none');
+    }
+
+    form.onsubmit = async e => {
+        e.preventDefault();
+        const endereco = lerEndereco(form);
+        endereco.cep = somenteDigitos(endereco.cep);
+        const base = { nome: form.nome.value.trim(), telefone: somenteDigitos(form.telefone.value), endereco };
+        try {
+            if (idEdicao) await api('PUT', '/pacientes', { id: idEdicao, ...base });
+            else await api('POST', '/pacientes', {
+                ...base, email: form.email.value.trim(), cpf: somenteDigitos(form.cpf.value)
+            });
+            fecharForm();
+            mostrarErro();
+            mostrarSucesso(idEdicao ? 'Paciente atualizado.' : 'Paciente cadastrado.');
+            carregar(paginaAtual);
+        } catch (e) { mostrarErro(e); }
+    };
+
+    async function excluir(id) {
+        const nome = lista.find(m => m.id === id).nome;
+        if (!confirm(`Tem certeza que deseja excluir o paciente ${nome}?`)) return;
+        try {
+            await api('DELETE', `/pacientes/${id}`);
+            mostrarSucesso('Paciente excluído.');
+            carregar(paginaAtual);
+        } catch (e) { mostrarErro(e); }
+    }
+
+    carregar();
+</script>
+</body>
+</html>

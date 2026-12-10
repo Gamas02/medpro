@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login - MedPro</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+<div class="container mt-5" style="max-width: 420px;">
+    <h2 class="mb-4">MedPro</h2>
+
+    <div class="alert alert-danger d-none" id="erro"></div>
+
+    <form id="form">
+        <div class="mb-3">
+            <label for="login" class="form-label">Login</label>
+            <input type="text" class="form-control" id="login" required autofocus>
+        </div>
+        <div class="mb-3">
+            <label for="senha" class="form-label">Senha</label>
+            <input type="password" class="form-control" id="senha" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">Entrar</button>
+    </form>
+</div>
+<script src="/js/app.js"></script>
+<script>
+    if (token()) location.href = '/consultas.html';
+
+    document.getElementById('form').onsubmit = async e => {
+        e.preventDefault();
+        const resp = await fetch('/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ login: login.value, senha: senha.value })
+        });
+        if (!resp.ok) return mostrarErro(new Error('Login ou senha inválidos.'));
+        localStorage.setItem('token', (await resp.json()).token);
+        location.href = '/consultas.html';
+    };
+</script>
+</body>
+</html>

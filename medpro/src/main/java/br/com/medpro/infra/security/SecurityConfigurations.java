@@ -26,6 +26,8 @@ public class SecurityConfigurations {
                 .authorizeHttpRequests(req -> {
                     req.requestMatchers(HttpMethod.POST, "/login").permitAll();
                     req.requestMatchers("/error").permitAll();
+                    // front estático: as páginas são públicas, os dados vêm da API com o token
+                    req.requestMatchers(HttpMethod.GET, "/", "/*.html", "/css/**", "/js/**").permitAll();
                     req.anyRequest().authenticated();
                 })
                 // sem token (ou token inválido) -> 401, sem corpo
